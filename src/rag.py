@@ -1,0 +1,222 @@
+"""Phase 4: retrieve the best chunks and let a local LLM (Ollama) answer with citations.
+
+Run:  python src/rag.py "Does intermittent fasting help with weight loss?"
+      python src/rag.py            # interactive: type questions, empty line to quit
+"""
+import json
+import re
+import sys
+
+import chromadb
+import requests
+from rank_bm25 import BM25Okapi
+from sentence_transformers import CrossEncoder, SentenceTransformer
+
+import config
+
+_model = None
+_collection = None
+_bm25 = None
+_bm25_chunks = None
+_reranker = None
+
+STOPWORDS = set("a an the of in on for to and or is are was were be do does did how what which who with by at as it this that "
+                "can i my me you your should".split())
+
+
+def tokenize(text):
+    return [w for w in re.findall(r"[a-z0-9]+", text.lower()) if w not in STOPWORDS]
+
+
+def _load():
+    """Load the embedding model and the vector store once."""
+    global _model, _collection
+    if _model is None:
+        _model = SentenceTransformer(config.EMBEDDING_MODEL)
+        client = chromadb.PersistentClient(path=str(config.CHROMA_DIR))
+        _collection = client.get_collection(config.CHROMA_COLLECTION)
+    return _model, _collection
+
+
+def _load_bm25():
+    """Build the keyword index from chunks.jsonl (takes about a second)."""
+    global _bm25, _bm25_chunks
+    if _bm25 is None:
+        with config.CHUNKS_FILE.open(encoding="utf-8") as f:
+            _bm25_chunks = [json.loads(line) for line in f]
+        _bm25 = BM25Okapi([tokenize(c["text"]) for c in _bm25_chunks])
+    return _bm25, _bm25_chunks
+
+
+def _load_reranker():
+    global _reranker
+    if _reranker is None:
+        _reranker = CrossEncoder(config.RERANKER_MODEL)
+    return _reranker
+
+
+def vector_search(question, n):
+    """Chunks closest in meaning to the question (smaller distance = closer)."""
+    model, collection = _load()
+    vec = model.encode([config.QUERY_PREFIX + question], normalize_embeddings=True).tolist()
+    res = collection.query(query_embeddings=vec, n_results=n)
+    return [
+        {"chunk_id": cid, "text": doc, "distance": dist, **meta}
+        for cid, doc, dist, meta in zip(res["ids"][0], res["documents"][0], res["distances"][0], res["metadatas"][0])
+    ]
+
+
+def keyword_search(question, n):
+    """Chunks sharing the most (rare) words with the question: BM25."""
+    bm25, chunks = _load_bm25()
+    scores = bm25.get_scores(tokenize(question))
+    top = sorted(range(len(chunks)), key=lambda i: scores[i], reverse=True)[:n]
+    return [
+        {"chunk_id": chunks[i]["chunk_id"], "text": chunks[i]["text"], "distance": None,
+         **{k: chunks[i][k] for k in ("pmcid", "title", "section", "year", "journal", "doi", "url")}}
+        for i in top if scores[i] > 0
+    ]
+
+
+def merge_rrf(*rankings):
+    """Reciprocal Rank Fusion: a chunk ranked high in any list ends up high overall."""
+    score, by_id = {}, {}
+    for ranking in rankings:
+        for rank, hit in enumerate(ranking):
+            score[hit["chunk_id"]] = score.get(hit["chunk_id"], 0) + 1 / (config.RRF_K + rank + 1)
+            by_id.setdefault(hit["chunk_id"], hit)
+    return [by_id[cid] for cid in sorted(score, key=score.get, reverse=True)]
+
+
+def retrieve(question, k=config.TOP_K):
+    """Return the k best chunks. Each has 'relevance' (re-ranker score 0-1) when the re-ranker is on."""
+    n = config.CANDIDATES
+    vec_hits = vector_search(question, n)
+    candidates = merge_rrf(vec_hits, keyword_search(question, n)) if config.USE_HYBRID else vec_hits
+    if not config.USE_RERANKER:
+        return candidates[:k]
+    candidates = candidates[:config.RERANK_TOP]
+    scores = _load_reranker().predict([(question, c["text"]) for c in candidates])
+    for c, s in zip(candidates, scores):
+        c["relevance"] = float(s)
+    return sorted(candidates, key=lambda c: c["relevance"], reverse=True)[:k]
+
+
+def number_sources(hits):
+    """Give each distinct article one number, so two chunks of one article share a [n]."""
+    numbers, sources = {}, []
+    for h in hits:
+        if h["pmcid"] not in numbers:
+            numbers[h["pmcid"]] = len(numbers) + 1
+            sources.append({"n": numbers[h["pmcid"]], "title": h["title"], "year": h["year"], "url": h["url"]})
+        h["n"] = numbers[h["pmcid"]]
+    return sources
+
+
+# Reference numbers inside article text, e.g. [3], [1,2], [4-6]. Decimals such as [2.1, 3.4] are kept.
+REF_NUMBERS = re.compile(r"\[\s*\d{1,3}(?:\s*[,;\u2013-]\s*\d{1,3})*\s*\]")
+
+
+def strip_references(text):
+    """Remove the article's own reference numbers so the LLM cannot mistake them for our [n] citations."""
+    text = REF_NUMBERS.sub("", text)
+    text = re.sub(r"\[[\s,;\u2013-]*\]", "", text)     # leftovers of nested ones like [[2], [3]]
+    text = re.sub(r"\s+([.,;:)])", r"\1", text)
+    return re.sub(r"\s{2,}", " ", text)
+
+
+def drop_invalid_citations(answer_text, n_sources):
+    """Safety net: keep only citation numbers that exist in the source list."""
+    def fix(match):
+        numbers = []
+        for part in re.split(r"[,;]", match.group(0).strip("[] ")):
+            ends = [int(x) for x in re.findall(r"\d+", part)]
+            numbers += range(ends[0], ends[-1] + 1)
+        return "".join(f"[{n}]" for n in numbers if 1 <= n <= n_sources)
+
+    text = REF_NUMBERS.sub(fix, answer_text)
+    return re.sub(r" +([.,;:])", r"\1", text).strip()
+
+
+def build_prompt(question, hits):
+    context = "\n\n".join(f"[{h['n']}] ({h['title']}, {h['year']})\n{strip_references(h['text'])}" for h in hits)
+    return f"Sources:\n\n{context}\n\nQuestion: {question}\n\nAnswer using only the sources above, with [n] citations."
+
+
+def generate(prompt):
+    """Ask the local LLM. To use another LLM, replace only this function."""
+    resp = requests.post(
+        f"{config.OLLAMA_URL}/api/chat",
+        json={
+            "model": config.LLM_MODEL,
+            "stream": False,
+            "options": {"temperature": config.LLM_TEMPERATURE},
+            "messages": [
+                {"role": "system", "content": config.SYSTEM_PROMPT},
+                {"role": "user", "content": prompt},
+            ],
+        },
+        timeout=300,
+    )
+    resp.raise_for_status()
+    return resp.json()["message"]["content"].strip()
+
+
+def is_personal_advice(question):
+    """True if the question wants advice for a specific person.
+    Two checks: first-person words (I, my, me...) are a sure sign in this domain; the LLM catches the rest
+    ("What should my mother eat?" is covered by 'my', "Is it okay for a 50-year-old patient of mine..." by the LLM)."""
+    if re.search(r"\b(i|i'm|i've|i'd|i'll|my|me|mine|myself)\b", question.lower().replace("\u2019", "'")):
+        return True
+    resp = requests.post(
+        f"{config.OLLAMA_URL}/api/chat",
+        json={"model": config.LLM_MODEL, "stream": False, "options": {"temperature": 0},
+              "messages": [{"role": "system", "content": config.PERSONAL_ADVICE_PROMPT},
+                           {"role": "user", "content": question}]},
+        timeout=120,
+    )
+    resp.raise_for_status()
+    return "PERSONAL" in resp.json()["message"]["content"].upper()
+
+
+def answer(question):
+    """Returns a dict; 'refused' is None, 'personal_advice' or 'no_sources'."""
+    hits = retrieve(question)
+    best = max((h.get("relevance", 1.0) for h in hits), default=0.0)
+    # Clearly unrelated ("How do I fix my car?") comes first: it is not a request for medical advice.
+    if config.USE_RERANKER and best < config.UNRELATED_RELEVANCE:
+        return {"answer": config.REFUSAL_NO_SOURCES, "sources": [], "hits": hits, "refused": "no_sources",
+                "disclaimer": config.DISCLAIMER}
+    if is_personal_advice(question):
+        return {"answer": config.REFUSAL_PERSONAL, "sources": [], "hits": [], "refused": "personal_advice",
+                "disclaimer": config.DISCLAIMER}
+    if config.USE_RERANKER and best < config.MIN_RELEVANCE:
+        return {"answer": config.REFUSAL_NO_SOURCES, "sources": [], "hits": hits, "refused": "no_sources",
+                "disclaimer": config.DISCLAIMER}
+    sources = number_sources(hits)
+    text = drop_invalid_citations(generate(build_prompt(question, hits)), len(sources))
+    return {"answer": text, "sources": sources, "hits": hits, "refused": None, "disclaimer": config.DISCLAIMER}
+
+
+def show(result):
+    print("\n" + result["answer"])
+    if result["sources"]:
+        print("\nSources:")
+        for s in result["sources"]:
+            print(f"  [{s['n']}] {s['title']} ({s['year']}) {s['url']}")
+    print("\n" + result["disclaimer"] + "\n")
+
+
+def main():
+    if len(sys.argv) > 1:
+        show(answer(" ".join(sys.argv[1:])))
+        return
+    while True:
+        q = input("Question (empty line to quit): ").strip()
+        if not q:
+            break
+        show(answer(q))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,93 @@
+"""Shared settings for the whole pipeline. Change things here, not in the scripts."""
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = ROOT / "data"
+RAW_XML_DIR = DATA_DIR / "raw_xml"          # one JATS XML file per article
+METADATA_FILE = DATA_DIR / "metadata.jsonl"  # one line of metadata per article
+CHUNKS_FILE = DATA_DIR / "chunks.jsonl"      # one line per text fragment
+
+# --- Europe PMC search -------------------------------------------------------
+# Only high-evidence sources: systematic reviews, meta-analyses and guidelines
+# about weight loss / obesity, open access, with full text, published 2015+.
+SEARCH_QUERY = (
+    '(TITLE:"weight loss" OR TITLE:"obesity" OR TITLE:"weight management" '
+    'OR TITLE:"overweight") '
+    'AND (TITLE:"systematic review" OR TITLE:"meta-analysis" OR TITLE:"guideline") '
+    'AND OPEN_ACCESS:y AND HAS_FT:y '
+    'AND FIRST_PDATE:[2015-01-01 TO 2026-12-31]'
+)
+MAX_ARTICLES = 200  # start small; raise later if you want a bigger corpus
+
+# Only licences that clearly allow reuse and text mining.
+ALLOWED_LICENSES = {"cc by", "cc0", "cc by-sa", "cc by-nd"}
+
+# --- Chunking -----------------------------------------------------------------
+CHUNK_WORDS = 350    # target size of one fragment, in words (~450-500 tokens)
+OVERLAP_WORDS = 50   # words repeated between neighbouring fragments
+MIN_CHUNK_WORDS = 40 # drop tiny leftovers (headings, captions)
+
+# Sections that add noise rather than answers.
+SKIP_SECTION_KEYWORDS = (
+    "conflict", "competing interest", "funding", "acknowledg",
+    "author contribution", "data availability", "supplementary", "abbreviation",
+    "ethics", "consent for publication", "declaration",
+)
+
+# --- Embeddings + vector store (phase 3) --------------------------------------
+EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"  # small, fast, runs locally on the Mac
+EMBED_BATCH_SIZE = 32                        # chunks embedded at once
+CHROMA_DIR = DATA_DIR / "chroma"             # the vector database lives here
+CHROMA_COLLECTION = "weight_loss_reviews"
+
+# --- Retrieval + answer generation (phase 4) ----------------------------------
+# The LLM is swappable: change these values (or the generate() function in rag.py).
+LLM_MODEL = "llama3.1:8b"
+OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")  # Docker overrides this
+LLM_TEMPERATURE = 0.1   # low = stick to the sources, less creativity
+TOP_K = 5               # how many chunks are given to the LLM
+QUERY_PREFIX = "Represent this sentence for searching relevant passages: "  # bge needs this for queries
+DISCLAIMER = "Note: this is a summary of published research, not medical advice. Talk to a doctor about your own situation."
+SYSTEM_PROMPT = (
+    "You answer questions about weight loss and obesity using ONLY the numbered sources provided. "
+    "Cite every claim with the source number alone in square brackets, like [1] or [2][3]; never put anything else inside the brackets. "
+    "If the sources do not contain the answer, say exactly: \"The provided sources do not cover this.\" "
+    "Do not use outside knowledge and do not give personal medical advice. Be concise."
+)
+
+# --- Hybrid retrieval, re-ranking, refusal (phase 5) ---------------------------
+USE_HYBRID = True        # vectors + BM25 keyword search, merged with Reciprocal Rank Fusion
+CANDIDATES = 20          # chunks taken from each search before merging
+USE_RERANKER = True
+RERANKER_MODEL = "BAAI/bge-reranker-base"
+RERANK_TOP = 20          # how many merged candidates the re-ranker scores
+MIN_RELEVANCE = 0.30     # best re-ranker score (0-1) below this -> refuse (no sources cover it)
+RRF_K = 60               # standard constant for Reciprocal Rank Fusion
+
+UNRELATED_RELEVANCE = 0.01  # below this the question is clearly off-topic (checked before personal advice)
+REFUSAL_NO_SOURCES = ("I can't answer this from the reviews in my collection: they do not cover "
+                      "this question. Try asking about weight loss or obesity research.")
+REFUSAL_PERSONAL = ("I can't give personal medical advice, such as what you or someone you know should do, "
+                    "take or eat. I can summarise what the research says in general; "
+                    "for your own situation please talk to a doctor or dietitian.")
+PERSONAL_ADVICE_PROMPT = (
+    "Decide if the user's message asks for PERSONAL medical advice: advice about what a specific person "
+    "(the user, or someone they know) should do, take, eat, dose, or whether their own symptoms, results or "
+    "medication are okay. General questions about what research shows are NOT personal advice. "
+    "Answer with exactly one word: PERSONAL or GENERAL."
+)
+
+# --- Evaluation (phase 6) ------------------------------------------------------
+EVAL_DIR = ROOT / "eval"
+QUESTIONS_FILE = EVAL_DIR / "questions.jsonl"
+ANSWERS_FILE = EVAL_DIR / "results" / "answers.jsonl"
+SCORES_FILE = EVAL_DIR / "results" / "scores.jsonl"
+REPORT_FILE = EVAL_DIR / "results" / "report.md"
+JUDGE_MODEL = "llama3.1:8b"
+JUDGE_NUM_CTX = 8192     # large enough for 5 chunks plus the judge's instructions
+JUDGE_TIMEOUT = 300      # seconds per metric; slower ones are recorded as missing
+
+# --- API + web UI (phase 7) ----------------------------------------------------
+API_URL = os.getenv("API_URL", "http://localhost:8000")  # where the UI finds the API
+MAX_QUESTION_CHARS = 500

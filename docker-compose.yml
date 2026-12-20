@@ -1,0 +1,27 @@
+# The language model runs in Ollama on the host machine (on a Mac this keeps it on the GPU).
+services:
+  api:
+    build: .
+    image: weight-loss-rag
+    ports: ["127.0.0.1:8000:8000"]
+    environment:
+      OLLAMA_URL: http://host.docker.internal:11434
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - ./data:/app/data
+      - models:/root/.cache/huggingface
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      start_period: 600s
+  ui:
+    image: weight-loss-rag
+    command: ["streamlit", "run", "src/app.py", "--server.address=0.0.0.0", "--server.headless=true"]
+    ports: ["127.0.0.1:8501:8501"]
+    environment:
+      API_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+volumes:
+  models:

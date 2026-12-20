@@ -1,0 +1,4 @@
+-r requirements.txt
+ragas>=0.4
+langchain-ollama>=1.0
+langchain-huggingface>=1.0
