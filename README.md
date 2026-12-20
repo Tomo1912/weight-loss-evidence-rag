@@ -7,6 +7,12 @@ Everything runs locally and free of charge.
 
 > Not medical advice. This is a portfolio project demonstrating a RAG pipeline.
 
+## Demo
+
+| An answer with sources | A declined off-topic question |
+|---|---|
+| <img src="docs/images/ui-answer.png" alt="Answer about intermittent fasting with two cited sources" width="420"> | <img src="docs/images/ui-refusal.png" alt="The system declines a question the reviews do not cover" width="420"> |
+
 ## Status
 
 All seven phases are done: data collection, chunking, embeddings, answering with citations,
