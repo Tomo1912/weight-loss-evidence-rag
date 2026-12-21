@@ -86,6 +86,35 @@ async def score_all(answers):
             print(f"scored {a['id']} {name}: {value}", flush=True)
 
 
+METRIC_NAMES = ("faithfulness", "answer_relevancy", "context_precision", "context_recall")
+
+
+def per_question_table(answers, scores):
+    """One row per question, so that a few failures are not hidden inside the averages."""
+    by_key = {(s["id"], s["metric"]): s["score"] for s in scores}
+
+    def cell(qid, metric):
+        value = by_key.get((qid, metric))
+        if value is None:
+            return "-"
+        return f"**{value:.2f}**" if value < 0.6 else f"{value:.2f}"
+
+    lines = ["| ID | Question | Result | Expected article found | Faithfulness | Answer relevancy "
+             "| Context precision | Context recall |", "|---|---|---|---|---|---|---|---|"]
+    for a in answers:
+        if a["refused"] == "personal_advice":
+            result = "declined: personal advice"
+        elif a["refused"]:
+            result = "declined: not covered"
+        else:
+            result = "answered"
+        found = ("yes" if a["source"] in a["retrieved"] else "**no**") if a["type"] == "answerable" else "-"
+        question = a["question"].replace("|", "/")
+        cells = " | ".join(cell(a["id"], m) for m in METRIC_NAMES)
+        lines.append(f"| {a['id']} | {question} | {result} | {found} | {cells} |")
+    return lines
+
+
 def write_report(answers):
     ids = {a["id"] for a in answers}
     scores = [s for s in read_jsonl(config.SCORES_FILE) if s["id"] in ids]
@@ -103,11 +132,13 @@ def write_report(answers):
         lines += ["", f"Expected article among retrieved chunks: {hits}/{len(group)}"]
     lines += ["", "## RAGAS scores (answered questions, 0-1, local judge)", "",
               "| Metric | Mean | Scored | Missing |", "|---|---|---|---|"]
-    for name in ("faithfulness", "answer_relevancy", "context_precision", "context_recall"):
+    for name in METRIC_NAMES:
         values = [s["score"] for s in scores if s["metric"] == name and s["score"] is not None]
         missing = sum(s["metric"] == name and s["score"] is None for s in scores)
         mean = f"{statistics.mean(values):.2f}" if values else "-"
         lines.append(f"| {name} | {mean} | {len(values)} | {missing} |")
+    lines += ["", "## Per question", "", "Scores below 0.6 are in bold; '-' means not scored.", ""]
+    lines += per_question_table(answers, scores)
     config.REPORT_FILE.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
 
