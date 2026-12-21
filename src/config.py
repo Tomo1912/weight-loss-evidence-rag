@@ -96,3 +96,10 @@ MAX_QUESTION_CHARS = 500
 BORDERLINE_FILE = EVAL_DIR / "borderline.jsonl"
 BORDERLINE_RESULTS_FILE = EVAL_DIR / "results" / "borderline_answers.jsonl"
 BORDERLINE_REPORT_FILE = EVAL_DIR / "results" / "borderline.md"
+
+# --- Citation support check (src/support.py, src/check_citations.py) -----------
+SUPPORT_MODEL = "lytang/MiniCheck-Flan-T5-Large"  # small fact-checking model, independent of the answering LLM
+SUPPORT_THRESHOLD = 0.5   # the model's default; fixed before looking at any results
+SUPPORT_MAX_TOKENS = 2048
+CITATIONS_FILE = EVAL_DIR / "results" / "citation_support.jsonl"
+CITATIONS_REPORT_FILE = EVAL_DIR / "results" / "citation_support.md"

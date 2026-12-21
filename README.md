@@ -210,13 +210,51 @@ only whether the system answers or declines, not the quality of the answers.
 
 To reproduce: delete `eval/results/borderline_answers.jsonl`, run `python src/borderline.py`.
 
+### Do the cited passages support the sentences?
+
+A valid citation number can still point at a passage that says something else. `src/check_citations.py` splits the 27
+answers into 74 sentences and scores each one against the retrieved text of the article it cites, using
+[MiniCheck](https://huggingface.co/lytang/MiniCheck-Flan-T5-Large), a small fact-checking model that is independent of
+the answering LLM. Sentences without a citation are checked against everything that was retrieved. The threshold (0.5)
+was fixed in advance.
+
+| Sentences | Supported |
+|---|---|
+| With a citation | 63/66 |
+| Without a citation | 7/8 |
+
+The checker was tested on controls with a known correct result:
+
+| Control | Correct |
+|---|---|
+| Sentence copied from the source: accepted | 26/27 |
+| Claim against another question's sources: rejected | 70/74 |
+| Claim with a changed number: rejected | 23/26 |
+| Claim with reversed meaning: rejected | 48/50 |
+
+All 74 sentences were also compared with the source text in an AI-assisted review (no independent annotators):
+
+- **One dangerous error, flagged (q11):** the answer concludes that weight loss *during* pregnancy should be advised for
+  women with obesity. The sources recommend it before and after pregnancy and say it is *not* recommended during it.
+  The sentence has no citation, so a check of cited sentences alone would miss it. RAGAS faithfulness for this
+  answer was 0.88.
+- **One reversed fact, flagged (q03):** "many" publications report 10-year data; the source says "just a few".
+- **Two false alarms:** one correct sentence (q18) and one that adds a comparison consistent with the source's figures (q03).
+- **Missed by the checker:** two results of one meta-analysis presented as two separate studies (q04), and words added
+  inside a quotation (q15).
+
+The check does not cover a bare "Yes." or "No.", or facts that an answer leaves out. For example, q12 omits that soda
+taxes were not expected to reduce population weight permanently. Details: `eval/results/citation_support.md`.
+
+To reproduce: `python src/check_citations.py` (about 4 minutes, downloads a 3 GB model on the first run, no Ollama needed).
+
 ## Limitations
 
 - The scores are probably optimistic: reference answers were written from the abstracts of the same articles,
   the judge is the same small local model that writes the answers, and the test set is small.
 - Refusal thresholds were tuned on the main test questions, and near-topic questions pass them; see the borderline test.
 - The personal-advice check is a heuristic: apart from common polite openings, any question with "I" or "my" is treated as personal.
-- A valid citation number does not prove that the source supports the sentence.
+- Unsupported sentences are measured, not blocked: the app can still show an answer like q11 above.
 - English only.
 
 ## Data
