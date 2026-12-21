@@ -1,6 +1,6 @@
 # Worked and failed examples
 
-Answers are verbatim from the phase 6 evaluation runs.
+Answers are verbatim from the phase 6 evaluation runs, before section titles and the sentence check were added.
 
 ## Worked
 

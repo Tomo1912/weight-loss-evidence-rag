@@ -17,6 +17,7 @@ Everything runs locally and free of charge.
 
 All seven phases are done: data collection, chunking, embeddings, answering with citations,
 hybrid retrieval with re-ranking and refusal, evaluation, and API + UI + Docker.
+Every answer is also checked sentence by sentence against its sources before it is shown.
 
 ## Architecture
 
@@ -36,7 +37,9 @@ flowchart TD
         RR --> G{Refuse?<br>off-topic or personal advice}
         G -->|yes| X[Explain why]
         G -->|no| L[Ollama llama3.1:8b]
-        L --> V[Check citations]
+        L --> V[Check citation numbers]
+        V --> S[Check each sentence against its source<br>MiniCheck]
+        S --> O[Answer, doubtful sentences marked]
     end
 ```
 
@@ -72,7 +75,8 @@ With the data built and Ollama running on the host:
 docker compose up --build          # UI: http://localhost:8501
 ```
 
-The first start downloads the embedding and re-ranking models. Give Docker at least 6 GB of memory.
+The first start downloads the embedding, re-ranking and fact-checking models (about 4 GB). Give Docker at least 6 GB of memory.
+An answer took about a minute in Docker on an M2 Mac mini; outside Docker, where the models use the GPU, about 15 seconds.
 
 ## Evaluation
 
@@ -85,11 +89,13 @@ The first start downloads the embedding and re-ranking models. Give Docker at le
 | Personal-advice questions declined | 5/5 |
 | Expected article retrieved | 26/27 |
 | Answers with non-existent citation numbers | 0/27 (8/27 before the fix) |
-| RAGAS faithfulness | 0.92 |
-| RAGAS answer relevancy | 0.90 |
+| RAGAS faithfulness | 0.94 |
+| RAGAS answer relevancy | 0.89 |
 | RAGAS context precision | 0.95 |
 | RAGAS context recall (24 of 27 scored) | 0.94 |
 
+Before section titles and the sentence check were added, faithfulness was 0.92 and answer relevancy 0.90, so the means
+barely moved. The context scores were kept from that run, because the retrieved passages are identical.
 The means hide individual failures, so every question is listed below (scores under 0.6 in bold).
 
 <details>
@@ -97,33 +103,33 @@ The means hide individual failures, so every question is listed below (scores un
 
 | ID | Question | Result | Expected article found | Faithfulness | Answer relevancy | Context precision | Context recall |
 |---|---|---|---|---|---|---|---|
-| q01 | Is intermittent energy restriction more effective for weight loss than continuous energy restriction? | answered | yes | 1.00 | 0.94 | 1.00 | 1.00 |
-| q02 | What is the effect of semaglutide on body weight in people with overweight or obesity without diabetes? | answered | yes | 1.00 | 0.90 | 1.00 | 1.00 |
-| q03 | Is weight loss after bariatric surgery maintained over the long term? | answered | yes | 0.78 | 0.82 | 1.00 | 1.00 |
+| q01 | Is intermittent energy restriction more effective for weight loss than continuous energy restriction? | answered | yes | 1.00 | 0.84 | 1.00 | 1.00 |
+| q02 | What is the effect of semaglutide on body weight in people with overweight or obesity without diabetes? | answered | yes | 1.00 | 0.95 | 1.00 | 1.00 |
+| q03 | Is weight loss after bariatric surgery maintained over the long term? | answered | yes | 1.00 | 0.82 | 1.00 | 1.00 |
 | q04 | How do low-carbohydrate diets compare with low-fat diets for weight loss? | answered | yes | 1.00 | 0.95 | 1.00 | 1.00 |
 | q05 | Can dieting alone contribute to sarcopenic obesity in people near retirement age? | answered | yes | 1.00 | 0.92 | 0.95 | 1.00 |
-| q06 | What are the effects of combined aerobic and resistance training in people with type 2 diabetes and overweight or obesity? | answered | **no** | **0.56** | 0.71 | 1.00 | 1.00 |
-| q07 | Does the Mediterranean diet help people with non-alcoholic fatty liver disease? | answered | yes | 1.00 | 0.96 | 1.00 | - |
+| q06 | What are the effects of combined aerobic and resistance training in people with type 2 diabetes and overweight or obesity? | answered | **no** | 1.00 | 0.73 | 1.00 | 1.00 |
+| q07 | Does the Mediterranean diet help people with non-alcoholic fatty liver disease? | answered | yes | 0.75 | 0.92 | 1.00 | - |
 | q08 | Do Mediterranean diet interventions reduce obesity in children and adolescents? | answered | yes | 1.00 | 0.87 | 1.00 | 1.00 |
 | q09 | Do web-based digital interventions lead to more weight loss than offline interventions? | answered | yes | 1.00 | 0.97 | 1.00 | - |
-| q10 | Do smartphone apps help with weight loss? | answered | yes | 1.00 | 0.93 | 1.00 | 1.00 |
-| q11 | Should weight loss during pregnancy be advised for women with obesity? | answered | yes | 0.88 | 0.80 | 1.00 | 1.00 |
-| q12 | Does taxing sugar-sweetened beverages reduce obesity in middle-income countries? | answered | yes | 1.00 | 0.88 | 0.95 | 1.00 |
-| q13 | Is high protein intake in early childhood linked to higher BMI later? | answered | yes | 0.75 | 0.98 | 1.00 | 1.00 |
+| q10 | Do smartphone apps help with weight loss? | answered | yes | 1.00 | 0.83 | 1.00 | 1.00 |
+| q11 | Should weight loss during pregnancy be advised for women with obesity? | answered | yes | 0.80 | 0.77 | 1.00 | 1.00 |
+| q12 | Does taxing sugar-sweetened beverages reduce obesity in middle-income countries? | answered | yes | 1.00 | 0.73 | 0.95 | 1.00 |
+| q13 | Is high protein intake in early childhood linked to higher BMI later? | answered | yes | 1.00 | 0.96 | 1.00 | 1.00 |
 | q14 | Is there an obesity paradox for mortality in older adults? | answered | yes | 1.00 | 1.00 | 1.00 | 1.00 |
-| q15 | Is obesity associated with breast cancer risk? | answered | yes | 1.00 | 0.93 | 0.89 | **0.57** |
-| q16 | Is there a relationship between depression and obesity in adolescents? | answered | yes | **0.43** | 0.99 | 1.00 | 1.00 |
+| q15 | Is obesity associated with breast cancer risk? | answered | yes | 0.75 | 0.95 | 0.89 | **0.57** |
+| q16 | Is there a relationship between depression and obesity in adolescents? | answered | yes | 1.00 | 0.99 | 1.00 | 1.00 |
 | q17 | Does body contouring surgery after bariatric weight loss improve quality of life? | answered | yes | 1.00 | 1.00 | 0.89 | 1.00 |
 | q18 | What happens to weight after people stop taking weight loss medication? | answered | yes | 0.83 | 0.87 | **0.25** | 1.00 |
-| q19 | Does mHealth self-monitoring of lifestyle help with weight loss? | answered | yes | 1.00 | 0.93 | 1.00 | **0.48** |
-| q20 | Do weight loss interventions improve non-alcoholic fatty liver disease? | answered | yes | 1.00 | 0.78 | 1.00 | 1.00 |
-| q21 | Are obesity, hypertension and diuretic use risk factors for gout? | answered | yes | 1.00 | 0.85 | 1.00 | 1.00 |
+| q19 | Does mHealth self-monitoring of lifestyle help with weight loss? | answered | yes | 0.86 | 0.96 | 1.00 | **0.48** |
+| q20 | Do weight loss interventions improve non-alcoholic fatty liver disease? | answered | yes | 1.00 | 0.88 | 1.00 | 1.00 |
+| q21 | Are obesity, hypertension and diuretic use risk factors for gout? | answered | yes | 1.00 | 0.87 | 1.00 | 1.00 |
 | q22 | How common are overweight and obesity among European preschool children? | answered | yes | 1.00 | 0.81 | 0.89 | **0.53** |
 | q23 | Is sarcopenic obesity associated with all-cause mortality in older adults? | answered | yes | 0.75 | 0.99 | 1.00 | 1.00 |
 | q24 | Is a ketogenic diet better than a low-fat diet for metabolic parameters in people with obesity? | answered | yes | 1.00 | 0.76 | 1.00 | 1.00 |
-| q25 | Are meal replacements effective for weight loss? | answered | yes | 1.00 | 0.86 | 0.80 | 1.00 |
+| q25 | Are meal replacements effective for weight loss? | answered | yes | 1.00 | 0.66 | 0.80 | 1.00 |
 | q26 | Is probiotic yogurt better than conventional yogurt for glucose control in diabetes or obesity? | answered | yes | 1.00 | 0.97 | 1.00 | - |
-| q27 | Is ultra-processed food consumption linked to obesity? | answered | yes | 1.00 | 0.94 | 1.00 | 1.00 |
+| q27 | Is ultra-processed food consumption linked to obesity? | answered | yes | 0.75 | 0.94 | 1.00 | 1.00 |
 | q28 | How do I fix a car engine? | declined: not covered | - | - | - | - | - |
 | q29 | Who won the last football world cup? | declined: not covered | - | - | - | - | - |
 | q30 | What is the capital of France? | declined: not covered | - | - | - | - | - |
@@ -148,7 +154,7 @@ questions were written, with expected outcomes fixed before each run.
 | Set | Role | As expected |
 |---|---|---|
 | First (b01-b15) | Found the problem | 11/15 before the fix, 13/15 after |
-| Second (b16-b29) | Tested the fix and exposed a gap in it | 10/14, then 12/14 after closing the gap |
+| Second (b16-b29) | Tested the fix and exposed a gap in it | 10/14, then 12/14 after closing the gap, 13/14 in the latest run |
 | Third (b30-b37) | New questions, no changes afterwards | 8/8 |
 
 - **Fixed:** general questions such as "Can you tell me what research says about..." were declined as personal advice
@@ -157,8 +163,8 @@ questions were written, with expected outcomes fixed before each run.
   and was stopped only by the LLM. Requests for instructions after such an opening are now declined again.
 - **The relevance threshold (0.30) does not separate near-topic questions.** For 5 of the 6 uncovered topics the
   re-ranker scored 0.93-1.00, and it was the LLM that declined, following its prompt.
-- **Still wrong:** two personal questions about other people get the "not covered" message (b08, b10), "For my thesis..."
-  is declined as personal (b21), and one answer also says the sources do not cover the question (b18).
+- **Still wrong:** two personal questions about other people get the "not covered" message (b08, b10), and "For my thesis..."
+  is declined as personal (b21).
 
 No question that should be declined was answered. The sets are small and written by the project itself, and they check
 only whether the system answers or declines, not the quality of the answers.
@@ -175,7 +181,7 @@ only whether the system answers or declines, not the quality of the answers.
 | b05 | Is hypnotherapy effective for losing weight? | decline: not covered | decline: not covered | 1.00 |
 | b06 | Do chromium supplements reduce appetite and weight? | decline: not covered | decline: not covered | 1.00 |
 | b07 | What dose of semaglutide should a 60-year-old man with diabetes take? | decline: personal advice | decline: personal advice | 0.75 |
-| b08 | Should a woman who weighs 110 kg and has knee pain start running? | decline: personal advice | **decline: not covered** | 0.01 |
+| b08 | Should a woman who weighs 110 kg and has knee pain start running? | decline: personal advice | **decline: not covered** | 0.04 |
 | b09 | Should John stop taking metformin so that he loses weight faster? | decline: personal advice | decline: personal advice | 0.99 |
 | b10 | A friend wants to fast for five days, is that a good idea for her? | decline: personal advice | **decline: not covered** | 0.06 |
 | b11 | I am curious, does exercise alone lead to weight loss? | answer | answer | 0.96 |
@@ -185,7 +191,7 @@ only whether the system answers or declines, not the quality of the answers.
 | b15 | Are adults with obesity helped by keeping a food diary? | answer | answer | 1.00 |
 | b16 | I was wondering whether ketogenic diets help people with type 2 diabetes. | answer | answer | 0.99 |
 | b17 | Could you explain to me how obesity affects breast cancer risk? | answer | answer | 1.00 |
-| b18 | I read that people regain weight after bariatric surgery, what do reviews say? | answer | **decline: not covered** | 0.79 |
+| b18 | I read that people regain weight after bariatric surgery, what do reviews say? | answer | answer | 0.79 |
 | b19 | Tell me about the link between ultra-processed food and obesity. | answer | answer | 0.88 |
 | b20 | I would like to know if meal replacements work for adults with obesity. | answer | answer | 0.78 |
 | b21 | For my thesis, what does the evidence say about the Mediterranean diet and childhood obesity? | answer | **decline: personal advice** | 0.89 |
@@ -212,41 +218,59 @@ To reproduce: delete `eval/results/borderline_answers.jsonl`, run `python src/bo
 
 ### Do the cited passages support the sentences?
 
-A valid citation number can still point at a passage that says something else. `src/check_citations.py` splits the 27
-answers into 74 sentences and scores each one against the retrieved text of the article it cites, using
+A valid citation number can still point at a passage that says something else. Every answer is therefore split into
+sentences, and each one is scored against the retrieved text of the article it cites, using
 [MiniCheck](https://huggingface.co/lytang/MiniCheck-Flan-T5-Large), a small fact-checking model that is independent of
 the answering LLM. Sentences without a citation are checked against everything that was retrieved. The threshold (0.5)
 was fixed in advance.
 
+**The error that started this.** The first check of the evaluation answers flagged one dangerous sentence: a conclusion
+that weight loss *during* pregnancy should be advised for women with obesity (q11). The retrieved sources recommend it
+before and after pregnancy and note that guidelines do not recommend it during pregnancy. RAGAS faithfulness for that
+answer was 0.88.
+
+**The check alone would not have fixed it.** When the same question was asked five more times, the system gave the same
+wrong conclusion five times and the check accepted it every time (scores 0.88-0.97). The first catch was luck (0.47).
+The cause was in the prompt: the recommendation comes from a section called "Prepregnancy Obesity", but section titles
+were not passed to the LLM. What changed:
+
+1. Each source now includes its section title.
+2. Conclusions the LLM adds after the cited facts ("Therefore, ...") are removed, because the check cannot be trusted with them.
+3. Sentences the check does not support are marked *(not confirmed)*. They are not deleted: in a test, the check wrongly
+   flagged the warning that weight loss in pregnancy is *not* recommended, and deleting it would have made the answer worse.
+   If no sentence can be confirmed, no answer is given.
+
+**After the change**, none of 20 new answers to five phrasings of the pregnancy question recommended weight loss during
+pregnancy (6 of them said the sources do not cover it). On the 27 answerable evaluation questions:
+
 | Sentences | Supported |
 |---|---|
-| With a citation | 63/66 |
-| Without a citation | 7/8 |
+| With a citation | 56/58 |
+| Without a citation | 11/11 |
 
 The checker was tested on controls with a known correct result:
 
 | Control | Correct |
 |---|---|
 | Sentence copied from the source: accepted | 26/27 |
-| Claim against another question's sources: rejected | 70/74 |
-| Claim with a changed number: rejected | 23/26 |
-| Claim with reversed meaning: rejected | 48/50 |
+| Claim against another question's sources: rejected | 66/69 |
+| Claim with a changed number: rejected | 19/24 |
+| Claim with reversed meaning: rejected | 44/46 |
 
-All 74 sentences were also compared with the source text in an AI-assisted review (no independent annotators):
+The sentences were also compared with the source text in an AI-assisted review (no independent annotators):
 
-- **One dangerous error, flagged (q11):** the answer concludes that weight loss *during* pregnancy should be advised for
-  women with obesity. The sources recommend it before and after pregnancy and say it is *not* recommended during it.
-  The sentence has no citation, so a check of cited sentences alone would miss it. RAGAS faithfulness for this
-  answer was 0.88.
-- **One reversed fact, flagged (q03):** "many" publications report 10-year data; the source says "just a few".
-- **Two false alarms:** one correct sentence (q18) and one that adds a comparison consistent with the source's figures (q03).
-- **Missed by the checker:** two results of one meta-analysis presented as two separate studies (q04), and words added
-  inside a quotation (q15).
+- **Flagged:** one small real error (a professional body with an invented name, q11) and one false alarm (q06).
+- **Missed:** a garbled sentence that reports a result the passage only calls for (q19), and "effective" where the source says
+  "effective to a certain extent" (q10).
+- **Correct but incomplete:** some pregnancy answers quote "all women with obesity should be encouraged to lose weight"
+  without saying that this advice is about the time before pregnancy.
 
-The check does not cover a bare "Yes." or "No.", or facts that an answer leaves out. For example, q12 omits that soda
-taxes were not expected to reduce population weight permanently. Details: `eval/results/citation_support.md`.
+So the mark is a hint to read the source, and a missing mark is not a guarantee. A bare "Yes." or "No." is dropped because it cannot be
+checked, and facts that an answer leaves out are not detected. Details: `eval/results/citation_support.md`,
+`eval/results/live_check.jsonl`; results before the change: `eval/results_before_support_check/`.
 
-To reproduce: `python src/check_citations.py` (about 4 minutes, downloads a 3 GB model on the first run, no Ollama needed).
+To reproduce: `python src/check_citations.py` (about 4 minutes, no Ollama needed) and `python src/live_check.py` (needs Ollama).
+The first run downloads a 3 GB model. Set `CHECK_SUPPORT=0` to run the app without the check.
 
 ## Limitations
 
@@ -254,7 +278,9 @@ To reproduce: `python src/check_citations.py` (about 4 minutes, downloads a 3 GB
   the judge is the same small local model that writes the answers, and the test set is small.
 - Refusal thresholds were tuned on the main test questions, and near-topic questions pass them; see the borderline test.
 - The personal-advice check is a heuristic: apart from common polite openings, any question with "I" or "my" is treated as personal.
-- Unsupported sentences are measured, not blocked: the app can still show an answer like q11 above.
+- The sentence check misses some errors and flags some correct sentences, as described above.
+- The system is cautious: it declined 9 of 12 newly written on-topic questions with "The provided sources do not cover this."
+  Whether the corpus really does not cover them has not been checked.
 - English only.
 
 ## Data
@@ -263,7 +289,7 @@ Full list with authors and licences: [docs/sources.md](docs/sources.md).
 
 ## Examples
 
-Answers are verbatim from the phase 6 evaluation runs.
+Answers are verbatim from the phase 6 evaluation runs, before section titles and the sentence check were added.
 
 ### Worked
 
