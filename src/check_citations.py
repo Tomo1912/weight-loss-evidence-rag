@@ -26,9 +26,8 @@ OPPOSITE = re.compile(r"\b(" + "|".join(OPPOSITES) + r")\b")
 KINDS = ("answer", "verbatim", "wrong source", "changed number", "reversed meaning")
 
 
-def rebuild_hits(answer, titles):
-    hits = [{"pmcid": p, "text": t, "title": titles[p], "year": 0, "url": ""}
-            for p, t in zip(answer["retrieved"], answer["contexts"])]
+def rebuild_hits(answer, chunks):
+    hits = [dict(chunks[p, t]) for p, t in zip(answer["retrieved"], answer["contexts"])]
     number_sources(hits)
     return hits
 
@@ -39,12 +38,12 @@ def verbatim_sentence(passages):
     return sentences[len(sentences) // 2] if sentences else None
 
 
-def build_cases(answers, titles):
+def build_cases(answers, chunks):
     """Yield (key, kind, claim, passages, info) for all answer claims and controls."""
-    hits = {a["id"]: rebuild_hits(a, titles) for a in answers}
+    hits = {a["id"]: rebuild_hits(a, chunks) for a in answers}
     for i, a in enumerate(answers):
         other = answers[(i + len(answers) // 2) % len(answers)]
-        for j, c in enumerate(support.split_claims(a["answer"])):
+        for j, c in enumerate(support.split_claims(a.get("draft") or a["answer"])):
             key = f"{a['id']}.{j + 1}"
             own = support.passages_for(hits[a["id"]], c["cited"])
             info = {"question": a["question"], "sentence": c["sentence"], "cited": c["cited"]}
@@ -80,11 +79,11 @@ def write_report(rows):
 
 
 def main():
-    titles = {m["pmcid"]: m["title"] for m in read_jsonl(config.METADATA_FILE)}
+    chunks = {(c["pmcid"], c["text"]): c for c in read_jsonl(config.CHUNKS_FILE)}
     answers = [a for a in read_jsonl(config.ANSWERS_FILE) if not a["refused"]]
     done = {(r["key"], r["kind"]): r for r in read_jsonl(config.CITATIONS_FILE)}
     rows = []
-    for key, kind, claim, passages, info in build_cases(answers, titles):
+    for key, kind, claim, passages, info in build_cases(answers, chunks):
         if done.get((key, kind), {}).get("claim") != claim:  # new, or the answer has changed
             score = round(support.support_score(passages, claim), 3)
             done[key, kind] = {"key": key, "kind": kind, "claim": claim, "score": score, **info}

@@ -13,6 +13,8 @@ from rank_bm25 import BM25Okapi
 from sentence_transformers import CrossEncoder, SentenceTransformer
 
 import config
+import support
+from citations import drop_invalid_citations, strip_references
 
 _model = None
 _collection = None
@@ -113,33 +115,21 @@ def number_sources(hits):
     return sources
 
 
-# Reference numbers inside article text, e.g. [3], [1,2], [4-6]. Decimals such as [2.1, 3.4] are kept.
-REF_NUMBERS = re.compile(r"\[\s*\d{1,3}(?:\s*[,;\u2013-]\s*\d{1,3})*\s*\]")
+def source_label(hit):
+    return f"({hit['title']}, {hit['year']}; section: {hit['section']})"
 
 
-def strip_references(text):
-    """Remove the article's own reference numbers so the LLM cannot mistake them for our [n] citations."""
-    text = REF_NUMBERS.sub("", text)
-    text = re.sub(r"\[[\s,;\u2013-]*\]", "", text)     # leftovers of nested ones like [[2], [3]]
-    text = re.sub(r"\s+([.,;:)])", r"\1", text)
-    return re.sub(r"\s{2,}", " ", text)
-
-
-def drop_invalid_citations(answer_text, n_sources):
-    """Safety net: keep only citation numbers that exist in the source list."""
-    def fix(match):
-        numbers = []
-        for part in re.split(r"[,;]", match.group(0).strip("[] ")):
-            ends = [int(x) for x in re.findall(r"\d+", part)]
-            numbers += range(ends[0], ends[-1] + 1)
-        return "".join(f"[{n}]" for n in numbers if 1 <= n <= n_sources)
-
-    text = REF_NUMBERS.sub(fix, answer_text)
-    return re.sub(r" +([.,;:])", r"\1", text).strip()
+def drop_source_labels(text, hits):
+    """The LLM sometimes copies the label of a source into its answer; the source list already shows it."""
+    for hit in hits:
+        for label in (source_label(hit), f"({hit['section']})"):
+            text = text.replace(f"[{hit['n']}] {label}", f"[{hit['n']}]")
+    return re.sub(r"(\[\d+\]) \(section: [^()]*\)", r"\1", text)
 
 
 def build_prompt(question, hits):
-    context = "\n\n".join(f"[{h['n']}] ({h['title']}, {h['year']})\n{strip_references(h['text'])}" for h in hits)
+    # The section matters: "women should lose weight" under "Prepregnancy" does not apply during pregnancy.
+    context = "\n\n".join(f"[{h['n']}] {source_label(h)}\n{strip_references(h['text'])}" for h in hits)
     return f"Sources:\n\n{context}\n\nQuestion: {question}\n\nAnswer using only the sources above, with [n] citations."
 
 
@@ -207,7 +197,9 @@ def is_personal_advice(question):
 
 
 def answer(question):
-    """Returns a dict; 'refused' is None, 'personal_advice' or 'no_sources'."""
+    """Returns a dict; 'refused' is None, 'personal_advice', 'no_sources' or 'not_supported'.
+    When the LLM was asked, 'draft' is its text before the support check, 'unconfirmed' lists the sentences marked
+    as such and 'removed' the LLM's own conclusions that were taken out."""
     hits = retrieve(question)
     best = max((h.get("relevance", 1.0) for h in hits), default=0.0)
     # Clearly unrelated ("How do I fix my car?") comes first: it is not a request for medical advice.
@@ -221,12 +213,21 @@ def answer(question):
         return {"answer": config.REFUSAL_NO_SOURCES, "sources": [], "hits": hits, "refused": "no_sources",
                 "disclaimer": config.DISCLAIMER}
     sources = number_sources(hits)
-    text = drop_invalid_citations(generate(build_prompt(question, hits)), len(sources))
-    return {"answer": text, "sources": sources, "hits": hits, "refused": None, "disclaimer": config.DISCLAIMER}
+    text = drop_source_labels(generate(build_prompt(question, hits)), hits)
+    text = drop_invalid_citations(text, len(sources))
+    result = {"answer": text, "sources": sources, "hits": hits, "refused": None, "disclaimer": config.DISCLAIMER,
+              "draft": text, "unconfirmed": [], "removed": []}
+    if config.CHECK_SUPPORT:
+        result["answer"], result["unconfirmed"], result["removed"] = support.review_answer(text, hits)
+        if not result["answer"]:
+            result.update(answer=config.REFUSAL_NOT_SUPPORTED, sources=[], refused="not_supported")
+    return result
 
 
 def show(result):
     print("\n" + result["answer"])
+    if result.get("unconfirmed") and not result["refused"]:
+        print("\n" + config.UNCONFIRMED_NOTE)
     if result["sources"]:
         print("\nSources:")
         for s in result["sources"]:

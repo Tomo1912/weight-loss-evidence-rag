@@ -23,7 +23,6 @@ from ragas.metrics import Faithfulness, LLMContextPrecisionWithReference, LLMCon
 import config
 import rag
 
-LLM_REFUSAL = "provided sources do not cover"
 
 
 def read_jsonl(path):
@@ -43,8 +42,9 @@ def collect_answers(questions):
         if q["id"] in done:
             continue
         result = rag.answer(q["question"])
-        refused = result["refused"] or ("llm" if LLM_REFUSAL in result["answer"].lower() else None)
+        refused = result["refused"] or ("llm" if config.LLM_REFUSAL in result["answer"].lower() else None)
         row = {**q, "answer": result["answer"], "refused": refused,
+               "draft": result.get("draft"), "unconfirmed": result.get("unconfirmed", []), "removed": result.get("removed", []),
                "contexts": [h["text"] for h in result["hits"]],
                "retrieved": [h["pmcid"] for h in result["hits"]]}
         append_jsonl(config.ANSWERS_FILE, row)
@@ -71,7 +71,8 @@ async def score_all(answers):
     for a in answers:
         if a["type"] != "answerable" or a["refused"]:
             continue
-        sample = SingleTurnSample(user_input=a["question"], response=a["answer"],
+        text = a["answer"].replace(f" {config.UNCONFIRMED_MARK}", "")  # the mark is not part of the answer
+        sample = SingleTurnSample(user_input=a["question"], response=text,
                                   retrieved_contexts=a["contexts"], reference=a["reference"])
         for name, metric in metrics.items():
             if (a["id"], name) in done:

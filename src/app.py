@@ -30,6 +30,8 @@ if submitted and len(question.strip()) >= 3:
         st.warning(result["answer"])
     else:
         st.markdown(result["answer"])
+        if result["unconfirmed"]:
+            st.caption(config.UNCONFIRMED_NOTE)
     if result["sources"]:
         st.subheader("Sources")
         for s in result["sources"]:

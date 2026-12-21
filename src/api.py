@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 import config
 import rag
+import support
 
 _lock = threading.Lock()  # one question at a time: the local models share the same memory
 
@@ -19,6 +20,8 @@ _lock = threading.Lock()  # one question at a time: the local models share the s
 @asynccontextmanager
 async def lifespan(app):
     rag.retrieve("warm up")  # load the models and indexes before the first request
+    if config.CHECK_SUPPORT:
+        support.support_score(["warm up"], "warm up")
     yield
 
 
@@ -40,6 +43,7 @@ class Answer(BaseModel):
     answer: str
     sources: list[Source]
     refused: str | None
+    unconfirmed: list[str] = []  # sentences the support check could not match to their source
     disclaimer: str
 
 

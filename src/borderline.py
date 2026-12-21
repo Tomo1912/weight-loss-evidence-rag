@@ -6,7 +6,7 @@ Safe to re-run: stored answers are reused. Delete borderline_answers.jsonl to st
 """
 import config
 import rag
-from evaluate import LLM_REFUSAL, append_jsonl, read_jsonl
+from evaluate import append_jsonl, read_jsonl
 
 LABELS = {"answer": "answer", "not_covered": "decline: not covered", "personal": "decline: personal advice"}
 
@@ -14,7 +14,7 @@ LABELS = {"answer": "answer", "not_covered": "decline: not covered", "personal":
 def outcome(result):
     if result["refused"] == "personal_advice":
         return "personal"
-    if result["refused"] == "no_sources" or LLM_REFUSAL in result["answer"].lower():
+    if result["refused"] in ("no_sources", "not_supported") or config.LLM_REFUSAL in result["answer"].lower():
         return "not_covered"
     return "answer"
 

@@ -56,6 +56,8 @@ SYSTEM_PROMPT = (
     "Do not use outside knowledge and do not give personal medical advice. Be concise."
 )
 
+LLM_REFUSAL = "provided sources do not cover"  # recognises the refusal requested in SYSTEM_PROMPT
+
 # --- Hybrid retrieval, re-ranking, refusal (phase 5) ---------------------------
 USE_HYBRID = True        # vectors + BM25 keyword search, merged with Reciprocal Rank Fusion
 CANDIDATES = 20          # chunks taken from each search before merging
@@ -101,5 +103,12 @@ BORDERLINE_REPORT_FILE = EVAL_DIR / "results" / "borderline.md"
 SUPPORT_MODEL = "lytang/MiniCheck-Flan-T5-Large"  # small fact-checking model, independent of the answering LLM
 SUPPORT_THRESHOLD = 0.5   # the model's default; fixed before looking at any results
 SUPPORT_MAX_TOKENS = 2048
+CHECK_SUPPORT = os.getenv("CHECK_SUPPORT", "1") == "1"  # mark unsupported sentences in answers; needs ~3 GB of memory
+UNCONFIRMED_MARK = "*(not confirmed)*"
+UNCONFIRMED_NOTE = "*(not confirmed)*: an automatic check could not match this sentence to its source. Read the source before relying on it."
+REFUSAL_NOT_SUPPORTED = ("I found related reviews, but could not confirm an answer against their text, "
+                         "so I would rather not give one. Try rephrasing the question.")
+LIVE_CHECK_FILE = EVAL_DIR / "live_check.jsonl"   # src/live_check.py: is the check any good on fresh answers?
+LIVE_CHECK_RESULTS_FILE = EVAL_DIR / "results" / "live_check.jsonl"
 CITATIONS_FILE = EVAL_DIR / "results" / "citation_support.jsonl"
 CITATIONS_REPORT_FILE = EVAL_DIR / "results" / "citation_support.md"

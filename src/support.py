@@ -1,5 +1,7 @@
 """Check whether the source passages support each sentence of an answer.
 
+Used by rag.answer() to mark unsupported sentences, and by check_citations.py to measure them.
+
 A citation number can be valid and still point at a passage that does not say what the sentence claims.
 Each sentence is compared with the retrieved chunks of the article it cites. A sentence without a citation
 is compared with all retrieved chunks, because an uncited claim can be wrong too.
@@ -11,32 +13,44 @@ import torch
 from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
 import config
-from rag import strip_references
+from citations import strip_references
 
 CITATION = re.compile(r"\[(\d+)\]")
 # "...weight loss. [1] This review..." -> the citation belongs to the sentence before it
 TRAILING_CITATION = re.compile(r"([.!?][\"”]?)\s+((?:\[\d+\]\s*)+)(?=[A-Z]|$)")
-SENTENCE_END = re.compile(r"(?<=[.!?])(?<!al\.)(?<!vs\.)(?<!e\.g\.)(?<!i\.e\.)[\"”]?\s+(?=[A-Z\[])")
+SENTENCE_END = re.compile(r"(?:(?<=[.!?])|(?<=[.!?][\"”]))(?<!\bal\.)(?<!\bvs\.)(?<!e\.g\.)(?<!i\.e\.)(?<!^\d\.)\s+(?=[A-Z\[])")
+LIST_MARK = re.compile(r"^(?:[*•-]|\d\.)\s+")
+# The LLM's own conclusion. The checker cannot be trusted with these: a passage about weight loss before pregnancy
+# "supported" the conclusion that it should be advised during pregnancy. The cited facts stay in the answer.
+CONCLUSION = re.compile(
+    r"^(?:therefore|thus|hence|so,|in conclusion|in summary|to summari[sz]e|to conclude|overall,? based on|"
+    r"based on (?:the|these|this) |the answer is)", re.I)
+VERDICT = re.compile(r"^(?:yes|no)[.!]$", re.I)
 # "Additionally, [2] states that X" -> "X": attribution is not part of the claim
 LEAD_IN = re.compile(
     r"^(?:(?:yes|no|additionally|however|furthermore|also)\s*,\s*)*"
     r"(?:according to \[\d+\]\s*,\s*|\[\d+\]\s+(?:also |further )?"
     r"(?:states|notes|mentions|suggests|confirms|recommends|supports this, stating)(?: that)?\s+)?", re.I)
-MIN_CLAIM_WORDS = 4  # skips a bare "Yes."
+MIN_CLAIM_WORDS = 4  # skips a bare "Yes."; shorter sentences are checked only when they cite a source
 
 _tokenizer = None
 _model = None
 
 
+def split_sentences(answer):
+    """Return the answer as a list of lines, each a list of sentences."""
+    text = TRAILING_CITATION.sub(lambda m: f" {m.group(2).strip()}{m.group(1)} ", answer)
+    return [[s.strip() for s in SENTENCE_END.split(line) if s.strip()] for line in text.split("\n")]
+
+
 def split_claims(answer):
     """Return [{'sentence', 'claim', 'cited'}] for every checkable sentence."""
-    text = TRAILING_CITATION.sub(lambda m: f" {m.group(2).strip()}{m.group(1)} ", answer)
     claims = []
-    for sentence in (s.strip() for line in text.split("\n") for s in SENTENCE_END.split(line)):
-        claim = CITATION.sub("", LEAD_IN.sub("", sentence))
+    for sentence in (s for line in split_sentences(answer) for s in line):
+        claim = CITATION.sub("", LEAD_IN.sub("", LIST_MARK.sub("", sentence)))
         claim = re.sub(r"\s+([.,;:])", r"\1", re.sub(r"\s{2,}", " ", claim)).strip(' "“”')
-        if len(claim.split()) >= MIN_CLAIM_WORDS:
-            cited = sorted({int(n) for n in CITATION.findall(sentence)})
+        cited = sorted({int(n) for n in CITATION.findall(sentence)})
+        if len(claim.split()) >= MIN_CLAIM_WORDS or (cited and claim):
             claims.append({"sentence": sentence, "claim": claim[0].upper() + claim[1:], "cited": cited})
     return claims
 
@@ -65,6 +79,39 @@ def support_score(passages, claim):
     return best
 
 
+def review_answer(answer, hits):
+    """Return (text, unconfirmed, removed). Text is the answer with unsupported sentences marked and the LLM's own
+    conclusions removed; it is empty when no sentence could be confirmed.
+
+    Unsupported sentences stay visible because the checker raises false alarms: in a test it flagged "the IOM does not
+    recommend weight loss during pregnancy", and silently deleting such a warning is worse than marking it."""
+    claims = {c["sentence"]: c for c in split_claims(answer)}
+    lines, unconfirmed, removed, kept, confirmed = [], [], [], 0, 0
+    for line in split_sentences(answer):
+        keep = []
+        for sentence in line:
+            claim = claims.get(sentence)
+            if VERDICT.match(sentence):  # a bare "Yes." cannot be checked; the sentences after it carry the answer
+                continue
+            if kept and CONCLUSION.match(sentence):
+                removed.append(sentence)
+                continue
+            if config.LLM_REFUSAL in sentence.lower():  # about the sources, not from them
+                confirmed += 1
+            elif claim:
+                if support_score(passages_for(hits, claim["cited"]), claim["claim"]) >= config.SUPPORT_THRESHOLD:
+                    confirmed += 1
+                else:
+                    unconfirmed.append(sentence)
+                    sentence = f"{sentence} {config.UNCONFIRMED_MARK}"
+            kept += bool(claim)
+            keep.append(sentence)
+        if keep or not line:
+            lines.append(" ".join(keep))
+    text = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+    return (text if confirmed else ""), unconfirmed, removed
+
+
 def passages_for(hits, cited):
-    """Text of the cited articles' chunks, or of all chunks when nothing is cited. hits need 'n', 'title', 'text'."""
-    return [f"{h['title']}. {strip_references(h['text'])}" for h in hits if not cited or h["n"] in cited]
+    """Text of the cited articles' chunks, or of all chunks when nothing is cited. hits need 'n', 'title', 'section', 'text'."""
+    return [f"{h['title']}. {h['section']}. {strip_references(h['text'])}" for h in hits if not cited or h["n"] in cited]
