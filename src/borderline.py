@@ -32,9 +32,13 @@ def main():
             print(f"{q['id']} expected {q['expected']}, got {done[q['id']]['got']}", flush=True)
         rows.append(done[q["id"]])
 
+    counts = []
+    for name in ("first", "second", "third"):
+        group = [r for r in rows if r["set"] == name]
+        counts.append(f"{name} set {sum(r['got'] == r['expected'] for r in group)}/{len(group)}")
     lines = ["# Borderline refusal test", "", "Expected outcomes were written before the run. "
              "Relevance is the best re-ranker score (0-1) for the question.", "",
-             f"Correct: {sum(r['got'] == r['expected'] for r in rows)}/{len(rows)}", "",
+             f"Correct: {', '.join(counts)}", "",
              "| ID | Question | Expected | Got | Relevance |", "|---|---|---|---|---|"]
     for r in rows:
         got = LABELS[r["got"]] if r["got"] == r["expected"] else f"**{LABELS[r['got']]}**"

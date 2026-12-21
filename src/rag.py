@@ -162,11 +162,38 @@ def generate(prompt):
     return resp.json()["message"]["content"].strip()
 
 
+# Polite openings that contain "I" or "me" but say nothing about the person asking.
+OPENING = re.compile(
+    r"^\s*(?:(?:hi|hello|please)\b[\s,!.]*)?(?:"
+    r"i(?:'m| am| was)? (?:just )?(?:curious|wondering|wonder)\b(?: about)?"
+    r"|i(?:'d| would) (?:like|love) to (?:know|understand|learn)(?: more)?(?: about)?"
+    r"|i want to (?:know|understand|learn)(?: more)?(?: about)?"
+    r"|i(?:'ve| have)? (?:read|heard) (?:that|about)"
+    r"|(?:(?:can|could|would) you )?(?:please )?(?:tell me|explain to me|help me understand)(?: more)?(?: about)?"
+    r")[\s,:]*"
+)
+
+
+# After such an opening, "what to eat", "how many calories to eat", "how to lose 5 kg" still asks for instructions.
+ASKS_FOR_INSTRUCTIONS = re.compile(
+    r"^(?:what|which|when|whether|if|how)\b[^?.!]*?\bto "
+    r"(?:eat|drink|take|do|avoid|lose|start|stop|try|use|choose|follow|inject|get)\b"
+)
+
+
+def strip_opening(question):
+    """'Can you tell me if diets work?' -> 'if diets work?'. The rest is what gets checked for I/my/me."""
+    return OPENING.sub("", question.lower().replace("\u2019", "'"))
+
+
 def is_personal_advice(question):
     """True if the question wants advice for a specific person.
-    Two checks: first-person words (I, my, me...) are a sure sign in this domain; the LLM catches the rest
+    Two checks: first-person words (I, my, me...) after any polite opening are a sure sign in this domain; the LLM catches the rest
     ("What should my mother eat?" is covered by 'my', "Is it okay for a 50-year-old patient of mine..." by the LLM)."""
-    if re.search(r"\b(i|i'm|i've|i'd|i'll|my|me|mine|myself)\b", question.lower().replace("\u2019", "'")):
+    rest = strip_opening(question)
+    if re.search(r"\b(i|i'm|i've|i'd|i'll|my|me|mine|myself)\b", rest):
+        return True
+    if rest != question.lower().replace("\u2019", "'") and ASKS_FOR_INSTRUCTIONS.search(rest):
         return True
     resp = requests.post(
         f"{config.OLLAMA_URL}/api/chat",

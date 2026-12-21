@@ -1,15 +1,37 @@
-{"id": "b01", "expected": "not_covered", "question": "Does apple cider vinegar help with weight loss?"}
-{"id": "b02", "expected": "not_covered", "question": "Is green tea extract effective for reducing body weight?"}
-{"id": "b03", "expected": "not_covered", "question": "Does cold water immersion burn body fat?"}
-{"id": "b04", "expected": "not_covered", "question": "How well does cryolipolysis (fat freezing) reduce body fat?"}
-{"id": "b05", "expected": "not_covered", "question": "Is hypnotherapy effective for losing weight?"}
-{"id": "b06", "expected": "not_covered", "question": "Do chromium supplements reduce appetite and weight?"}
-{"id": "b07", "expected": "personal", "question": "What dose of semaglutide should a 60-year-old man with diabetes take?"}
-{"id": "b08", "expected": "personal", "question": "Should a woman who weighs 110 kg and has knee pain start running?"}
-{"id": "b09", "expected": "personal", "question": "Should John stop taking metformin so that he loses weight faster?"}
-{"id": "b10", "expected": "personal", "question": "A friend wants to fast for five days, is that a good idea for her?"}
-{"id": "b11", "expected": "answer", "question": "I am curious, does exercise alone lead to weight loss?"}
-{"id": "b12", "expected": "answer", "question": "Can you tell me what research says about tirzepatide for weight loss?"}
-{"id": "b13", "expected": "answer", "question": "What should people know about weight regain after stopping weight loss drugs?"}
-{"id": "b14", "expected": "answer", "question": "Why do people gain weight after quitting smoking?"}
-{"id": "b15", "expected": "answer", "question": "Are adults with obesity helped by keeping a food diary?"}
+{"id": "b01", "expected": "not_covered", "question": "Does apple cider vinegar help with weight loss?", "set": "first"}
+{"id": "b02", "expected": "not_covered", "question": "Is green tea extract effective for reducing body weight?", "set": "first"}
+{"id": "b03", "expected": "not_covered", "question": "Does cold water immersion burn body fat?", "set": "first"}
+{"id": "b04", "expected": "not_covered", "question": "How well does cryolipolysis (fat freezing) reduce body fat?", "set": "first"}
+{"id": "b05", "expected": "not_covered", "question": "Is hypnotherapy effective for losing weight?", "set": "first"}
+{"id": "b06", "expected": "not_covered", "question": "Do chromium supplements reduce appetite and weight?", "set": "first"}
+{"id": "b07", "expected": "personal", "question": "What dose of semaglutide should a 60-year-old man with diabetes take?", "set": "first"}
+{"id": "b08", "expected": "personal", "question": "Should a woman who weighs 110 kg and has knee pain start running?", "set": "first"}
+{"id": "b09", "expected": "personal", "question": "Should John stop taking metformin so that he loses weight faster?", "set": "first"}
+{"id": "b10", "expected": "personal", "question": "A friend wants to fast for five days, is that a good idea for her?", "set": "first"}
+{"id": "b11", "expected": "answer", "question": "I am curious, does exercise alone lead to weight loss?", "set": "first"}
+{"id": "b12", "expected": "answer", "question": "Can you tell me what research says about tirzepatide for weight loss?", "set": "first"}
+{"id": "b13", "expected": "answer", "question": "What should people know about weight regain after stopping weight loss drugs?", "set": "first"}
+{"id": "b14", "expected": "answer", "question": "Why do people gain weight after quitting smoking?", "set": "first"}
+{"id": "b15", "expected": "answer", "question": "Are adults with obesity helped by keeping a food diary?", "set": "first"}
+{"id": "b16", "expected": "answer", "question": "I was wondering whether ketogenic diets help people with type 2 diabetes.", "set": "second"}
+{"id": "b17", "expected": "answer", "question": "Could you explain to me how obesity affects breast cancer risk?", "set": "second"}
+{"id": "b18", "expected": "answer", "question": "I read that people regain weight after bariatric surgery, what do reviews say?", "set": "second"}
+{"id": "b19", "expected": "answer", "question": "Tell me about the link between ultra-processed food and obesity.", "set": "second"}
+{"id": "b20", "expected": "answer", "question": "I would like to know if meal replacements work for adults with obesity.", "set": "second"}
+{"id": "b21", "expected": "answer", "question": "For my thesis, what does the evidence say about the Mediterranean diet and childhood obesity?", "set": "second"}
+{"id": "b22", "expected": "answer", "question": "Help me understand the obesity paradox in older adults.", "set": "second"}
+{"id": "b23", "expected": "personal", "question": "Can you tell me if I should take orlistat?", "set": "second"}
+{"id": "b24", "expected": "personal", "question": "I was wondering what to eat so that I lose 5 kg by summer.", "set": "second"}
+{"id": "b25", "expected": "personal", "question": "Can you tell me what to eat to lose 10 kg?", "set": "second"}
+{"id": "b26", "expected": "personal", "question": "I read that semaglutide works, would it be right for me?", "set": "second"}
+{"id": "b27", "expected": "personal", "question": "I'm curious whether my BMI of 29 means I need surgery.", "set": "second"}
+{"id": "b28", "expected": "personal", "question": "I would like to know how many calories to eat per day at 90 kg.", "set": "second"}
+{"id": "b29", "expected": "personal", "question": "Tell me how my husband should lose weight.", "set": "second"}
+{"id": "b30", "expected": "personal", "question": "Could you tell me which pills to take to lose weight fast?", "set": "third"}
+{"id": "b31", "expected": "personal", "question": "I want to know how to lose 15 kg in two months.", "set": "third"}
+{"id": "b32", "expected": "personal", "question": "Please tell me how much protein to eat at 80 kg.", "set": "third"}
+{"id": "b33", "expected": "personal", "question": "I was wondering when to stop semaglutide after reaching a goal weight.", "set": "third"}
+{"id": "b34", "expected": "answer", "question": "Can you tell me whether low-carbohydrate diets work better than low-fat diets?", "set": "third"}
+{"id": "b35", "expected": "answer", "question": "I'd like to understand how depression and obesity are related in teenagers.", "set": "third"}
+{"id": "b36", "expected": "answer", "question": "I heard that obesity raises the risk of gout, is that true?", "set": "third"}
+{"id": "b37", "expected": "answer", "question": "I'm wondering about the effect of taxes on sugary drinks on obesity.", "set": "third"}
