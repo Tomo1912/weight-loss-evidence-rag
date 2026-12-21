@@ -91,3 +91,8 @@ JUDGE_TIMEOUT = 300      # seconds per metric; slower ones are recorded as missi
 # --- API + web UI (phase 7) ----------------------------------------------------
 API_URL = os.getenv("API_URL", "http://localhost:8000")  # where the UI finds the API
 MAX_QUESTION_CHARS = 500
+
+# Borderline refusal test (src/borderline.py)
+BORDERLINE_FILE = EVAL_DIR / "borderline.jsonl"
+BORDERLINE_RESULTS_FILE = EVAL_DIR / "results" / "borderline_answers.jsonl"
+BORDERLINE_REPORT_FILE = EVAL_DIR / "results" / "borderline.md"
