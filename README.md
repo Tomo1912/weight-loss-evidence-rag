@@ -279,8 +279,10 @@ The first run downloads a 3 GB model. Set `CHECK_SUPPORT=0` to run the app witho
 - Refusal thresholds were tuned on the main test questions, and near-topic questions pass them; see the borderline test.
 - The personal-advice check is a heuristic: apart from common polite openings, any question with "I" or "my" is treated as personal.
 - The sentence check misses some errors and flags some correct sentences, as described above.
-- The system is cautious: it declined 9 of 12 newly written on-topic questions with "The provided sources do not cover this."
-  Whether the corpus really does not cover them has not been checked.
+- The system declined 9 of 12 newly written on-topic questions with "The provided sources do not cover this." A keyword
+  search of all 5,011 chunks found only passing mentions for 8 of them (e.g. bariatric surgery in adolescents, knee
+  osteoarthritis), so declining was right. One was wrongly declined: a retrieved meta-analysis discusses whether older
+  adults with obesity should be advised to lose weight. 200 articles cover a small part of the field.
 - English only.
 
 ## Data
