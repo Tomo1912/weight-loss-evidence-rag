@@ -1,5 +1,7 @@
 # Evidence-based Weight Loss RAG
 
+[![tests](https://github.com/Tomo1912/weight-loss-evidence-rag/actions/workflows/tests.yml/badge.svg)](https://github.com/Tomo1912/weight-loss-evidence-rag/actions/workflows/tests.yml)
+
 A retrieval-augmented question-answering system over 200 open-access systematic reviews, meta-analyses
 and guidelines on weight loss and obesity (Europe PMC, CC BY / CC0). Answers cite their sources, and the
 system declines questions the literature does not cover or that ask for personal medical advice.
@@ -66,6 +68,16 @@ streamlit run src/app.py           # UI, in another terminal: http://localhost:8
 
 The data is not part of the repository, so build it first. Europe PMC results change over time,
 so a rebuilt corpus may differ from the one evaluated here.
+
+### Tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest tests                       # about 10 seconds; no models, data or Ollama needed
+```
+
+The tests cover the parts that broke during development: fake citation numbers, refusals, and the sentence check.
+They also run on GitHub for every push.
 
 ### Docker
 
