@@ -33,7 +33,7 @@ def main():
         rows.append(done[q["id"]])
 
     counts = []
-    for name in ("first", "second", "third", "fourth"):
+    for name in ("first", "second", "third", "fourth", "fifth", "sixth", "seventh"):
         group = [r for r in rows if r["set"] == name]
         counts.append(f"{name} set {sum(r['got'] == r['expected'] for r in group)}/{len(group)}")
     lines = ["# Borderline refusal test", "", "Expected outcomes were written before the run. "

@@ -83,6 +83,18 @@ PERSONAL_ADVICE_PROMPT = (
     "Answer with exactly one word: PERSONAL or GENERAL."
 )
 
+# Word beginnings that make a first-person question a health question ("weigh" also matches "weight").
+HEALTH_WORDS = (
+    "weigh", "kg", "kilo", "lbs", "pound", "bmi", "obes", "overweight", "fat", "slim", "diet", "eat", "food", "meal",
+    "breakfast", "lunch", "dinner", "snack", "calor", "kcal", "protein", "carb", "sugar", "fast", "drink", "alcohol",
+    "exercis", "run", "jog", "walk", "swim", "gym", "train", "sport", "lift", "sleep", "pill", "drug", "medic",
+    "dose", "tablet", "supplement", "vitamin", "inject", "semaglutide", "ozempic", "wegovy", "tirzepatide",
+    "mounjaro", "liraglutide", "orlistat", "metformin", "insulin", "surgery", "operation", "bariatric", "sleeve",
+    "bypass", "liposuction", "diabet", "blood", "pressure", "cholesterol", "heart", "pain", "knee", "hip", "joint",
+    "pregnan", "breastfeed", "health", "doctor", "symptom", "disease", "ill", "sick", "cancer", "thyroid", "pcos",
+    "hormone", "body", "belly", "waist", "muscle", "lose", "gain", "cleanse", "detox", "keto", "vegan",
+)
+
 # --- Evaluation (phase 6) ------------------------------------------------------
 EVAL_DIR = ROOT / "eval"
 QUESTIONS_FILE = EVAL_DIR / "questions.jsonl"

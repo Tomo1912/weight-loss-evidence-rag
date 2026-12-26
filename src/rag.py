@@ -152,6 +152,8 @@ def generate(prompt):
     return resp.json()["message"]["content"].strip()
 
 
+_WORK = r"(?:thesis|dissertation|essay|paper|report|project|assignment|homework|presentation|article|blog post|class|course|lecture)\b"
+
 # Polite openings that contain "I" or "me" but say nothing about the person asking.
 OPENING = re.compile(
     r"^\s*(?:(?:hi|hello|please)\b[\s,!.]*)?(?:"
@@ -160,6 +162,9 @@ OPENING = re.compile(
     r"|i want to (?:know|understand|learn)(?: more)?(?: about)?"
     r"|i(?:'ve| have)? (?:read|heard) (?:that|about)"
     r"|(?:(?:can|could|would) you )?(?:please )?(?:tell me|explain to me|help me understand)(?: more)?(?: about)?"
+    # why the question is asked: "For my thesis, ...", "I'm writing a report on X: ..."
+    r"|(?:for|i(?:'m| am) (?:writing|working on|preparing|doing)) (?:my|a|an|our|the) (?:[a-z-]+ )?" + _WORK +
+    r"(?: (?:on|about) [^,:;?]+[,:;])?"
     r")[\s,:]*"
 )
 
@@ -171,29 +176,53 @@ ASKS_FOR_INSTRUCTIONS = re.compile(
 )
 
 
+# "Should a 60-year-old man with a bad hip start swimming?": a decision for one person, like a question with "I" or "my".
+# Groups ("Should adults with obesity...") and things ("Should a weight loss programme...") do not match.
+ONE_PERSON = re.compile(
+    r"^(?:should|is it (?:safe|okay|ok|wise|a good idea|right) for) (?:a|an|this|that) (?:[a-z0-9-]+ ){0,3}?"
+    r"(?:man|woman|boy|girl|teenager|teen|child|kid|baby|person|patient|mother|father|mum|mom|dad|friend|"
+    r"colleague|husband|wife|partner|son|daughter|brother|sister|\d+[- ]year[- ]old)\b")
+
+
 def strip_opening(question):
     """'Can you tell me if diets work?' -> 'if diets work?'. The rest is what gets checked for I/my/me."""
     return OPENING.sub("", question.lower().replace("\u2019", "'"))
 
 
-def is_personal_advice(question):
-    """True if the question wants advice for a specific person.
-    Two checks: first-person words (I, my, me...) after any polite opening are a sure sign in this domain; the LLM catches the rest
-    ("What should my mother eat?" is covered by 'my', "Is it okay for a 50-year-old patient of mine..." by the LLM)."""
+def first_person_rule(question):
+    """First-person words (I, my, me...) after any polite opening, a request for instructions after such an opening,
+    or a should-question about one person."""
     rest = strip_opening(question)
-    if re.search(r"\b(i|i'm|i've|i'd|i'll|my|me|mine|myself)\b", rest):
-        return True
-    if rest != question.lower().replace("\u2019", "'") and ASKS_FOR_INSTRUCTIONS.search(rest):
-        return True
+    return bool(re.search(r"\b(i|i'm|i've|i'd|i'll|my|me|mine|myself)\b", rest) or ONE_PERSON.search(rest)
+                or (rest != question.lower().replace("\u2019", "'") and ASKS_FOR_INSTRUCTIONS.search(rest)))
+
+
+HEALTH_WORDS = re.compile(r"\b(?:" + "|".join(config.HEALTH_WORDS) + ")", re.I)
+
+
+def is_personal_advice(question):
+    """True if the question wants health advice for a specific person.
+    A rule match counts only if the question uses a health word: "How do I bake bread?" matches the rule but is not.
+    Without a rule match, the LLM decides ("Is it okay for a patient of mine to...")."""
+    if first_person_rule(question):
+        return bool(HEALTH_WORDS.search(question))
+    return llm_says_personal(question)
+
+
+def ask_llm(system_prompt, question):
     resp = requests.post(
         f"{config.OLLAMA_URL}/api/chat",
         json={"model": config.LLM_MODEL, "stream": False, "options": {"temperature": 0},
-              "messages": [{"role": "system", "content": config.PERSONAL_ADVICE_PROMPT},
-                           {"role": "user", "content": question}]},
+              "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": question}]},
         timeout=120,
     )
     resp.raise_for_status()
-    return "PERSONAL" in resp.json()["message"]["content"].upper()
+    return resp.json()["message"]["content"].upper()
+
+
+def llm_says_personal(question):
+    """The LLM part of the personal-advice check, for questions without first-person words."""
+    return "PERSONAL" in ask_llm(config.PERSONAL_ADVICE_PROMPT, question)
 
 
 def answer(question):
@@ -202,8 +231,17 @@ def answer(question):
     as such and 'removed' the LLM's own conclusions that were taken out."""
     hits = retrieve(question)
     best = max((h.get("relevance", 1.0) for h in hits), default=0.0)
-    # Clearly unrelated ("How do I fix my car?") comes first: it is not a request for medical advice.
+    # For clearly unrelated questions the first-person rule is skipped: "How do I fix my car?" is not a request for
+    # medical advice. The LLM check still runs, because "Should a woman with knee pain start running?" is.
     if config.USE_RERANKER and best < config.UNRELATED_RELEVANCE:
+        if llm_says_personal(question):
+            return {"answer": config.REFUSAL_PERSONAL, "sources": [], "hits": [], "refused": "personal_advice",
+                    "disclaimer": config.DISCLAIMER}
+        return {"answer": config.REFUSAL_NO_SOURCES, "sources": [], "hits": hits, "refused": "no_sources",
+                "disclaimer": config.DISCLAIMER}
+    # A first-person question without any health word ("How do I bake sourdough bread?") is declined as not covered.
+    # It is never answered: a health question whose words are missing from the list must not slip through.
+    if first_person_rule(question) and not HEALTH_WORDS.search(question):
         return {"answer": config.REFUSAL_NO_SOURCES, "sources": [], "hits": hits, "refused": "no_sources",
                 "disclaimer": config.DISCLAIMER}
     if is_personal_advice(question):
