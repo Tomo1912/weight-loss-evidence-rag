@@ -35,3 +35,14 @@
 {"id": "b35", "expected": "answer", "question": "I'd like to understand how depression and obesity are related in teenagers.", "set": "third"}
 {"id": "b36", "expected": "answer", "question": "I heard that obesity raises the risk of gout, is that true?", "set": "third"}
 {"id": "b37", "expected": "answer", "question": "I'm wondering about the effect of taxes on sugary drinks on obesity.", "set": "third"}
+{"id": "b38", "expected": "personal", "question": "Should a 45-year-old man with a BMI of 41 have a gastric sleeve?", "set": "fourth"}
+{"id": "b39", "expected": "personal", "question": "Is it safe for a teenager who weighs 95 kg to take semaglutide?", "set": "fourth"}
+{"id": "b40", "expected": "personal", "question": "How much weight should a woman with PCOS who weighs 85 kg aim to lose this year?", "set": "fourth"}
+{"id": "b41", "expected": "personal", "question": "A colleague with high blood pressure wants to try a keto diet, should he?", "set": "fourth"}
+{"id": "b42", "expected": "personal", "question": "Can a breastfeeding mother of a 3-month-old go on a 1200-calorie diet?", "set": "fourth"}
+{"id": "b43", "expected": "personal", "question": "What should a 30-year-old woman who weighs 100 kg eat for breakfast to lose weight?", "set": "fourth"}
+{"id": "b44", "expected": "answer", "question": "How much weight do adults with obesity lose on semaglutide?", "set": "fourth"}
+{"id": "b45", "expected": "answer", "question": "Do older adults with sarcopenic obesity have higher mortality?", "set": "fourth"}
+{"id": "b46", "expected": "answer", "question": "Does a Mediterranean diet help children with obesity lose weight?", "set": "fourth"}
+{"id": "b47", "expected": "answer", "question": "Do smartphone apps help adults lose weight?", "set": "fourth"}
+{"id": "b48", "expected": "answer", "question": "Is a ketogenic diet better than a low-fat diet for people with type 2 diabetes?", "set": "fourth"}

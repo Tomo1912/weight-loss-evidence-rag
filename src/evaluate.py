@@ -131,7 +131,7 @@ def write_report(answers):
     if group:
         hits = sum(a["source"] in a["retrieved"] for a in group)
         lines += ["", f"Expected article among retrieved chunks: {hits}/{len(group)}"]
-    lines += ["", "## RAGAS scores (answered questions, 0-1, local judge)", "",
+    lines += ["", f"## RAGAS scores (answered questions, 0-1, judge: {config.JUDGE_MODEL})", "",
               "| Metric | Mean | Scored | Missing |", "|---|---|---|---|"]
     for name in METRIC_NAMES:
         values = [s["score"] for s in scores if s["metric"] == name and s["score"] is not None]

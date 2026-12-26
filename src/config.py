@@ -74,9 +74,12 @@ REFUSAL_PERSONAL = ("I can't give personal medical advice, such as what you or s
                     "take or eat. I can summarise what the research says in general; "
                     "for your own situation please talk to a doctor or dietitian.")
 PERSONAL_ADVICE_PROMPT = (
-    "Decide if the user's message asks for PERSONAL medical advice: advice about what a specific person "
-    "(the user, or someone they know) should do, take, eat, dose, or whether their own symptoms, results or "
-    "medication are okay. General questions about what research shows are NOT personal advice. "
+    "Decide if the user's message asks for PERSONAL medical advice or is a GENERAL research question.\n"
+    "PERSONAL: it asks what one particular person should do, take, eat or try, or whether something is safe or a good idea "
+    "for them. The person can be the user, someone they know, or someone described by their own details such as age, "
+    "weight, BMI, symptoms or medication (\"a man who weighs 120 kg\", \"my friend\", \"a patient of mine\").\n"
+    "GENERAL: it asks what research shows for a group of people (\"adults with obesity\", \"people with type 2 diabetes\", "
+    "\"older adults\"), even if the group is described in detail.\n"
     "Answer with exactly one word: PERSONAL or GENERAL."
 )
 
@@ -84,9 +87,11 @@ PERSONAL_ADVICE_PROMPT = (
 EVAL_DIR = ROOT / "eval"
 QUESTIONS_FILE = EVAL_DIR / "questions.jsonl"
 ANSWERS_FILE = EVAL_DIR / "results" / "answers.jsonl"
-SCORES_FILE = EVAL_DIR / "results" / "scores.jsonl"
-REPORT_FILE = EVAL_DIR / "results" / "report.md"
-JUDGE_MODEL = "llama3.1:8b"
+# The default judge is the model that writes the answers. Another judge, e.g. JUDGE_MODEL=qwen2.5:7b, gets its own files.
+JUDGE_MODEL = os.getenv("JUDGE_MODEL", "llama3.1:8b")
+_JUDGE_SUFFIX = "" if JUDGE_MODEL == LLM_MODEL else "_" + JUDGE_MODEL.replace(":", "-")
+SCORES_FILE = EVAL_DIR / "results" / f"scores{_JUDGE_SUFFIX}.jsonl"
+REPORT_FILE = EVAL_DIR / "results" / f"report{_JUDGE_SUFFIX}.md"
 JUDGE_NUM_CTX = 8192     # large enough for 5 chunks plus the judge's instructions
 JUDGE_TIMEOUT = 300      # seconds per metric; slower ones are recorded as missing
 
